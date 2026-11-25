@@ -167,8 +167,28 @@ struct Json {
   }
 };
 
+// 명령 응답의 영어 이유를 한국어로 (시리얼 모니터용)
+String ackKo(const String& msg) {
+  if (msg == "") return "완료";
+  if (msg == "reboot to apply") return "저장됨 · reboot 하면 적용";
+  if (msg == "serial_only") return "USB 시리얼에서만 되는 명령";
+  if (msg == "busy") return "보정·급수 중이라 지금은 안 됨";
+  if (msg == "already_on") return "펌프가 이미 돌고 있음";
+  if (msg == "cooldown") return "펌프 끈 지 3초 안 됨 · 잠시 뒤 다시";
+  if (msg == "bad_ml") return "급수량은 1~50mL";
+  if (msg == "daily_limit") return "오늘 급수 한도(300mL) 넘음";
+  if (msg == "flow_uncal") return "유량 보정 전 · flowcal 먼저";
+  if (msg == "no_12v") return "12V 없음 · 어댑터·퓨즈·비상정지 확인";
+  if (msg == "leak") return "누수 감지됨";
+  if (msg == "scale_dead" || msg == "hx711 no response") return "로드셀 응답 없음 · HX711 전원·DT(26)·SCK(27) 확인";
+  if (msg == "unstable") return "무게가 안정되지 않음";
+  if (msg.startsWith("usage:")) return "쓰는 법: " + msg.substring(7);
+  return msg;
+}
+
 void ack(const String& cmd, bool ok, const String& msg = "") {
   Json("ack").str("cmd", cmd).ok(ok).str("msg", msg).send();
+  serialLine(String("# 명령 ") + cmd + (ok ? " → 성공: " : " → 실패: ") + ackKo(msg));
 }
 
 // 구역 상태(nodes 표): 펌프와 오늘 급수량
@@ -365,6 +385,80 @@ void sendData() {
   if (cloudWifiUp()) j.i("rssi", cloudRssi());
   else j.null("rssi");
   j.send();
+  serialLine(statusKo());
+}
+
+// 시리얼 모니터용 한국어 상태 한 줄. [OK]/[!!] 와 이유를 센서마다 붙인다 (서버에는 안 보냄)
+String statusKo() {
+  String s = "# ";
+  // 온습도
+#if USE_DHT11_A || USE_SHT31_A
+  {
+#if USE_DHT11_A
+    float t = dht.readTemperature(), h = dht.readHumidity();
+#else
+    float t = shtAFound ? shtA.readTemperature() : NAN, h = shtAFound ? shtA.readHumidity() : NAN;
+#endif
+    if (!isnan(t) && !isnan(h)) s += "[OK] 온습도A " + String(t, 1) + "°C " + String(h, 0) + "%";
+    else s += USE_SHT31_A && !shtAFound ? "[!!] 온습도A 못 찾음 → VIN·GND·SDA(21)·SCL(22) 선 확인" : "[!!] 온습도A 읽기 실패 → 접촉 불량 의심";
+  }
+#else
+  s += "온습도A 없음";
+#endif
+#if USE_SHT31_B
+  {
+    float t = shtBFound ? shtB.readTemperature() : NAN, h = shtBFound ? shtB.readHumidity() : NAN;
+    if (!isnan(t) && !isnan(h)) s += "  [OK] 온습도B " + String(t, 1) + "°C " + String(h, 0) + "%";
+    else s += !shtBFound ? "  [!!] 온습도B 못 찾음 → ADR 핀을 3.3V에" : "  [!!] 온습도B 읽기 실패 → 접촉 불량 의심";
+  }
+#endif
+  // 토양
+  const int soilPins[2] = {SOIL_A_PIN, SOIL_B_PIN};
+  const bool soilUse[2] = {USE_SOIL_A, USE_SOIL_B};
+  for (int k = 0; k < 2; k++) {
+    if (!soilUse[k]) continue;
+    String name = k == 0 ? "토양A" : "토양B";
+    int mv = readMilliVolts(soilPins[k]);
+    if (mv < 150) s += "  [!!] " + name + " " + String(mv) + "mV → 신호선·GND 빠짐 의심";
+    else if (mv > 3050) s += "  [!!] " + name + " " + String(mv) + "mV → 신호선이 3.3V에 붙음 의심";
+    else {
+      float v = soilValue(k, mv);
+      s += "  [OK] " + name + " " + String(mv) + "mV";
+      if (soilCal[k]) s += " 수분 " + String(v * 100, 0) + "%";
+      else s += mv >= 2000 ? " 마름(보정 전)" : " 젖음(보정 전)";
+    }
+  }
+  // 로드셀
+#if USE_HX711
+  {
+    double avg, sd;
+    hxStats(avg, sd);
+    long raw = lround(avg);
+    if (!hxOk()) s += "  [!!] 로드셀 응답 없음 → HX711 전원·DT(26)·SCK(27) 확인";
+    else if (raw == 0 || raw == -1) s += "  [!!] 로드셀 값 " + String(raw) + " 고정 → DT(26) 선 빠짐·HX711 전원 확인";
+    else if (raw >= 8388000 || raw <= -8388000) s += "  [!!] 로드셀 값이 끝까지 참 → 로드셀 4선(E+ E- A+ A-) 확인";
+    else if (lcCalibrated()) s += "  [OK] 무게 " + String((avg - lcOffset) / lcScale, 1) + "g";
+    else s += "  [OK] 로드셀 원시값 " + String(raw) + " (보정 전)";
+  }
+#endif
+  // 12V · 펌프 · WiFi
+#if USE_V12_SENSE
+  {
+    float v = readV12();
+    if (v >= V12_MIN_VOLT) s += "  [OK] 12V " + String(v, 1) + "V";
+    else s += "  [!!] 12V " + String(v, 1) + "V → 어댑터·퓨즈·비상정지 확인";
+  }
+#else
+  s += "  12V 감지 안 씀";
+#endif
+  s += pumpOn ? "  펌프 돌아감" : "  펌프 꺼짐";
+  if (cloudWifiUp()) {
+    int r = cloudRssi();
+    s += "  WiFi " + String(r) + "dBm(" + (r > -60 ? "좋음" : r > -75 ? "보통" : "약함") + ")";
+  } else {
+    s += "  WiFi 안 붙음";
+  }
+  return s;
 }
 
 void sendInfo() {
@@ -470,10 +564,27 @@ void pumpRequest(const String& cmd, long ms, float ml) {
   ack(cmd, true);
 }
 
+// 12V가 끊겼는지: 펌프 모터가 켜지는 순간 전압이 잠깐 출렁이므로, 켠 직후 0.5초는 안 보고
+// 그 뒤에도 0.3초 넘게 계속 낮을 때만 '없음'으로 본다 (어댑터가 빠지면 0.3초 안에 꺼진다)
+bool v12Lost() {
+  static unsigned long lowSince = 0;
+  if (!USE_V12_SENSE) return false;
+  if (millis() - pumpStart < 500) {
+    lowSince = 0;
+    return false;
+  }
+  if (readV12() >= V12_MIN_VOLT) {
+    lowSince = 0;
+    return false;
+  }
+  if (lowSince == 0) lowSince = millis();
+  return millis() - lowSince > 300;
+}
+
 void pumpPoll() {
   if (!pumpOn) return;
   if (millis() - pumpStart >= pumpDur) return pumpStop("done");
-  if (USE_V12_SENSE && readV12() < V12_MIN_VOLT) return pumpStop("no_12v");
+  if (v12Lost()) return pumpStop("no_12v");
   if (leakNow()) return pumpStop("leak");
 }
 

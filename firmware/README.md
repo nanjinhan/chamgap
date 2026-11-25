@@ -21,8 +21,8 @@ USB 시리얼 출력도 예전과 똑같이 나오므로, 시리얼 모니터나
 | 온습도 A — DHT11 (예전 임시) | `USE_DHT11_A` (지금 0) | `DHT_PIN 4` |
 | 토양수분 A·B (SEN0193) | `USE_SOIL_A` (**지금 1**), `USE_SOIL_B` (지금 0) | 32, 33. 선: VCC→3.3V, GND→GND, 신호(AOUT)→32 |
 | 로드셀 + HX711 | `USE_HX711` (지금 0) | DT 26, SCK 27 |
-| 펌프 (DFR0457) | `USE_PUMP` (지금 0) | 25 |
-| 12V 감지 / 누수 | `USE_V12_SENSE`, `USE_LEAK` | 34 / 35 (지금은 0) |
+| 펌프 (DFR0457) | `USE_PUMP` (지금 1) | 25 |
+| 12V 감지 / 누수 | `USE_V12_SENSE`(지금 1), `USE_LEAK`(0) | 34 / 35 |
 
 WiFi 없이 USB로만 쓰려면 `config.h`에서 `USE_CLOUD 0`.
 
