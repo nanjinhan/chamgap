@@ -4,8 +4,7 @@ import { parseTs } from './nodeState'
 import { supabase } from './supabase'
 
 /**
- * 진단 서버(P6, 선택)가 켜져 있는지: service_status 표에 2분 안에 기록이 있으면 켜짐.
- * 진단 서버가 없으면 진단 목록은 비고, 값 보기·급수·보정은 그대로 된다 (SYS-06, UI-13).
+ * Checks for a diagnostic service heartbeat in the last two minutes.
  */
 export function useDiagServer(): { alive: boolean | null; lastAt: string | null } {
   const now = useNow()
