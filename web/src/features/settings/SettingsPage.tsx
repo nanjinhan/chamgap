@@ -174,7 +174,7 @@ export default function SettingsPage() {
             <dl className="divide-y divide-white/10">
               <Row k="Supabase 실시간" v={conn === 'open' ? '연결됨' : '연결하는 중…'} />
               <Row k="마지막 측정값" v={fmtAgo(last, now)} />
-              <Row k="진단 서버" v={server.alive == null ? '확인 중' : server.alive ? '켜짐' : '꺼짐'} />
+              <Row k="최근 진단 신호" v={server.alive == null ? '확인 중' : server.alive ? '수신됨' : '없음'} />
               <Row k="이 주소" v={typeof window === 'undefined' ? '' : window.location.host} />
             </dl>
           </Panel>

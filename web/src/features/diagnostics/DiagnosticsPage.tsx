@@ -148,11 +148,10 @@ export default function DiagnosticsPage() {
       <div className="relative mt-5 lg:grid lg:grid-cols-[1.4fr_1fr] lg:gap-4">
         <div className="space-y-2.5">
           {server.alive === false ? (
-            <Panel aria-label="진단 서버 꺼짐">
-              <StatusLabel status="offline" text="진단 서버가 꺼져 있어요" />
+            <Panel aria-label="최근 진단 신호 없음">
+              <StatusLabel status="offline" text="최근 진단 신호가 없어요" />
               <p className="mt-1.5 text-[13px] leading-relaxed text-ds-text-2">
-                값 보기·급수·보정은 그대로 쓸 수 있어요. 센서를 믿어도 되는지 알려 주는 진단은 노트북에서 진단 서버를
-                켜면 여기에 나타나요.
+                보드가 측정값을 보내고 있는지와 진단 기능이 설정됐는지 확인해 주세요.
               </p>
             </Panel>
           ) : null}
